@@ -102,6 +102,11 @@ h2.dayhead b{color:var(--ink);font-size:18px}
 .hidebtn:hover{color:var(--ink);background:#f6eeee}
 .hidebtn.un{border:1px solid var(--line);color:var(--ink);background:#fff}
 .row.marked{opacity:.55;border-style:dotted}
+.chip.link{text-decoration:none;color:var(--muted)}
+.chip.link:hover{color:var(--ink);border-color:var(--ink)}
+.srow.gone{opacity:.55}
+.srow .ttl{font-size:15px}
+.mine-bar .stat a{color:var(--ink);font-weight:600}
 .tag.hid{background:#e9e2e2;color:var(--muted)}
 .tag.dup{background:#fdecec;color:var(--red-d);border:1px solid var(--red);padding:2px 6px}
 .tag.dup.unb{background:#fff;border-style:dashed}
@@ -583,7 +588,7 @@ function hideChips(withChosen){
   const ended=`<button class="chip${hide.ended?' on':''}" data-htoggle="ended" title="Hide screenings that have already finished">Hide ended</button>`;
   if(!withChosen) return ended;
   const n=Object.keys(hide.s).filter(id=>BYID[id]).length+Object.keys(hide.f).filter(id=>F[id]).length;
-  return ended+`<button class="chip${hide.chosen?' on':''}" data-htoggle="chosen" title="Hide the screenings and films you chose to hide">Hide chosen${n?` <span style="opacity:.7">${n}</span>`:""}</button>`;
+  return ended+`<button class="chip${hide.chosen?' on':''}" data-htoggle="chosen" title="Hide the screenings and films you chose to hide">Hide chosen${n?` <span style="opacity:.7">${n}</span>`:""}</button>`+(n?`<a class="chip link" href="#hidden">See hidden →</a>`:"");
 }
 
 // ---- views ----
@@ -682,6 +687,25 @@ function vMine(){
   });
   return html+`</div>`;
 }
+// Everything the user chose to hide. Not filtered by any toggle.
+function vHidden(){
+  const films=Object.keys(hide.f).map(id=>F[id]).filter(Boolean).sort((a,b)=>a.en.localeCompare(b.en));
+  const scr=Object.keys(hide.s).map(id=>BYID[id]).filter(Boolean).sort((a,b)=>a.start-b.start);
+  let html=`<div class="mine-bar"><div class="stat"><a href="#schedule">← Schedule</a> · <b>${films.length}</b> film${films.length===1?"":"s"} · <b>${scr.length}</b> screening${scr.length===1?"":"s"} hidden</div>
+    ${films.length||scr.length?`<button class="btn ghost" id="unhideall">Unhide all</button>`:""}</div>
+    <p class="bknote">Hidden items only disappear from the Schedule while “Hide chosen” is on. It's ${hide.chosen?"<b>on</b>":"<b>off</b>"} right now.</p>`;
+  if(!films.length&&!scr.length) return html+`<div class="empty">Nothing hidden.<br><small>Tap “Hide” on a screening in the Schedule. Long-press it to hide every screening of a film.</small></div>`;
+  if(films.length){
+    html+=`<h2 class="dayhead"><b>Films</b><span>all their screenings</span></h2>`;
+    html+=films.map(f=>{const n=nextShows(f).all.filter(s=>s.f===f.id).length;
+      return `<div class="srow" style="--vc:var(--line)"><div><button class="ttl" data-film="${f.id}">${esc(f.en)}</button><div class="v">${filmLine(f)} · ${n} screening${n===1?"":"s"}</div></div><div class="sact"><button class="hidebtn un" data-unhf="${f.id}">Unhide</button></div></div>`}).join("");
+  }
+  if(scr.length){
+    html+=`<h2 class="dayhead"><b>Screenings</b></h2>`;
+    html+=scr.map(s=>`<div class="srow${s.end<new Date()?" gone":""}" style="--vc:${VENUES[s.v].c}"><div><button class="ttl" data-film="${s.film.id}">${esc(s.film.en)}</button><div class="v">${dayLabel(s.d,{weekday:"short",day:"numeric",month:"short"})} · ${fmtTime(s.start)} · ${VENUES[s.v].en}${s.end<new Date()?" · ended":""}</div></div><div class="sact"><button class="hidebtn un" data-unhs="${s.id}">Unhide</button></div></div>`).join("");
+  }
+  return html;
+}
 function sheet(id){
   const f=F[id]; if(!f) return;
   const {all}=nextShows(f);
@@ -700,13 +724,13 @@ function closeSheet(){document.getElementById("scrim").classList.remove("on");do
 
 // ---- routing & render ----
 let view="schedule";
-function route(){const h=location.hash.replace("#","");view=["schedule","films","mine"].includes(h)?h:"schedule";render(true)}
+function route(){const h=location.hash.replace("#","");view=["schedule","films","mine","hidden"].includes(h)?h:"schedule";render(true)}
 function render(top){
   const keepFocus=document.activeElement&&document.activeElement.id==="q"?document.activeElement.selectionStart:null;
   const winY=window.scrollY, oldStrip=document.querySelector(".days"), stripX=oldStrip?oldStrip.scrollLeft:null;
   const sheetEl=document.getElementById("sheet"), sheetY=sheetEl.scrollTop;
   document.querySelectorAll("nav.tabs a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));
-  document.getElementById("view").innerHTML=view==="films"?vFilms():view==="mine"?vMine():vSchedule();
+  document.getElementById("view").innerHTML=view==="films"?vFilms():view==="mine"?vMine():view==="hidden"?vHidden():vSchedule();
   if(keepFocus!==null){const q=document.getElementById("q");if(q){q.focus({preventScroll:true});q.setSelectionRange(keepFocus,keepFocus)}}
   if(view==="schedule"){const strip=document.querySelector(".days"),on=strip&&strip.querySelector(".day.on");
     if(strip){ if(top||stripX===null){ if(on) strip.scrollLeft=on.offsetLeft-strip.offsetLeft-(strip.clientWidth-on.offsetWidth)/2 } else strip.scrollLeft=stripX }}
@@ -730,7 +754,7 @@ document.addEventListener("click",e=>{
   if(hact){closeMenu();hideIt(hact.dataset.id,hact.dataset.hact);return}
   if(lp&&lp.fired&&e.target.closest("[data-pick],[data-hide]")){lp=null;return} // the click that ends a long-press
   if(menu.classList.contains("on")){closeMenu(); if(!e.target.closest("[data-pick],[data-hide]")) return}
-  const t=e.target.closest("[data-pick],[data-mark],[data-rm],[data-hide],[data-unhide],[data-htoggle],[data-film],[data-day],[data-toggle],[data-sort],[data-mf],[data-close],[data-bkgo],[data-bkclose],#copy,#restore,#clear");
+  const t=e.target.closest("[data-pick],[data-mark],[data-rm],[data-hide],[data-unhide],[data-unhs],[data-unhf],[data-htoggle],#unhideall,[data-film],[data-day],[data-toggle],[data-sort],[data-mf],[data-close],[data-bkgo],[data-bkclose],#copy,#restore,#clear");
   if(!t){ if(e.target.id==="scrim") closeSheet(); return }
   if(t.dataset.pick){
     const id=t.dataset.pick;if(picks.get(id)==="b"){edit(m=>m.delete(id));toast("Removed from your list");render(false)}else setPick(id,"b");return}
@@ -743,6 +767,12 @@ document.addEventListener("click",e=>{
     const s=BYID[t.dataset.unhide], wasFilm=!!hide.f[s.f];
     editHide(h=>{delete h.s[s.id];delete h.f[s.f]});
     toast(wasFilm?`All screenings of ${s.film.en} shown again`:"Screening shown again");render(false);return}
+  if(t.dataset.unhs){const id=t.dataset.unhs;editHide(h=>{delete h.s[id]});toast("Screening shown again");render(false);return}
+  if(t.dataset.unhf){const id=t.dataset.unhf;editHide(h=>{delete h.f[id]});toast(`All screenings of ${F[id].en} shown again`);render(false);return}
+  if(t.id==="unhideall"){
+    if(t.dataset.sure){editHide(h=>{h.s={};h.f={}});render(false);toast("Everything shown again")}
+    else{t.dataset.sure="1";t.textContent="Tap again to unhide all";setTimeout(()=>{if(t.isConnected){t.textContent="Unhide all";delete t.dataset.sure}},2500)}
+    return}
   if(t.dataset.htoggle){
     const k=t.dataset.htoggle;
     editHide(h=>{h[k]=!h[k]});
